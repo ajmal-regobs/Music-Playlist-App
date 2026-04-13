@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Music Playlist App</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f0f0f;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        h1 {
+            text-align: center;
+            font-size: 2rem;
+            margin-bottom: 30px;
+            color: #1db954;
+        }
+        .add-form {
+            background: #1a1a1a;
+            padding: 24px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .add-form input {
+            flex: 1;
+            min-width: 150px;
+            padding: 12px 16px;
+            border: 1px solid #333;
+            border-radius: 8px;
+            background: #2a2a2a;
+            color: #e0e0e0;
+            font-size: 14px;
+        }
+        .add-form input:focus {
+            outline: none;
+            border-color: #1db954;
+        }
+        .add-form button {
+            padding: 12px 24px;
+            background: #1db954;
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .add-form button:hover { background: #1ed760; }
+        .playlist {
+            list-style: none;
+        }
+        .playlist li {
+            background: #1a1a1a;
+            padding: 16px 20px;
+            border-radius: 10px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .playlist li:hover { background: #222; }
+        .song-info { flex: 1; }
+        .song-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+        }
+        .song-artist {
+            font-size: 13px;
+            color: #999;
+            margin-top: 2px;
+        }
+        .song-genre {
+            font-size: 12px;
+            color: #1db954;
+            background: #1db95420;
+            padding: 2px 10px;
+            border-radius: 12px;
+            margin-right: 12px;
+        }
+        .remove-btn {
+            background: none;
+            border: 1px solid #444;
+            color: #ff4d4d;
+            padding: 6px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .remove-btn:hover { background: #ff4d4d20; border-color: #ff4d4d; }
+        .empty {
+            text-align: center;
+            color: #666;
+            padding: 40px;
+            font-size: 15px;
+        }
+        .error {
+            background: #ff4d4d20;
+            color: #ff4d4d;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Music Playlist</h1>
+        <div id="error" class="error"></div>
+        <form class="add-form" id="addForm">
+            <input type="text" id="title" placeholder="Song title" required>
+            <input type="text" id="artist" placeholder="Artist" required>
+            <input type="text" id="genre" placeholder="Genre (optional)">
+            <button type="submit">Add Song</button>
+        </form>
+        <ul class="playlist" id="playlist"></ul>
+    </div>
+    <script>
+        const playlist = document.getElementById("playlist");
+        const addForm = document.getElementById("addForm");
+        const errorDiv = document.getElementById("error");
+
+        function showError(msg) {
+            errorDiv.textContent = msg;
+            errorDiv.style.display = "block";
+            setTimeout(() => errorDiv.style.display = "none", 3000);
+        }
+
+        async function loadSongs() {
+            try {
+                const res = await fetch("/api/music");
+                const songs = await res.json();
+                if (songs.length === 0) {
+                    playlist.innerHTML = '<li class="empty">No songs in your playlist. Add one above!</li>';
+                    return;
+                }
+                playlist.innerHTML = songs.map(song => `
+                    <li>
+                        <div class="song-info">
+                            <div class="song-title">${escapeHtml(song.title)}</div>
+                            <div class="song-artist">${escapeHtml(song.artist)}</div>
+                        </div>
+                        ${song.genre ? `<span class="song-genre">${escapeHtml(song.genre)}</span>` : ""}
+                        <button class="remove-btn" onclick="removeSong(${song.id})">Remove</button>
+                    </li>
+                `).join("");
+            } catch {
+                showError("Failed to load songs");
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        addForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const title = document.getElementById("title").value.trim();
+            const artist = document.getElementById("artist").value.trim();
+            const genre = document.getElementById("genre").value.trim();
+
+            try {
+                const res = await fetch("/api/music", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ title, artist, genre })
+                });
+                if (!res.ok) {
+                    const data = await res.json();
+                    showError(data.error || "Failed to add song");
+                    return;
+                }
+                addForm.reset();
+                loadSongs();
+            } catch {
+                showError("Failed to add song");
+            }
+        });
+
+        async function removeSong(id) {
+            try {
+                const res = await fetch(`/api/music/${id}`, { method: "DELETE" });
+                if (!res.ok) {
+                    showError("Failed to remove song");
+                    return;
+                }
+                loadSongs();
+            } catch {
+                showError("Failed to remove song");
+            }
+        }
+
+        loadSongs();
+    </script>
+</body>
+</html>
